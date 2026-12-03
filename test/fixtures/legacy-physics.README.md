@@ -1,0 +1,1 @@
+legacy-physics.ppt is an original four-slide test deck generated for this project with LibreOffice's MS PowerPoint 97 exporter from a flat ODF presentation. It contains a title, definitions of energy, velocity, and force, and numbered speaker notes. It is a real OLE binary .ppt, not a renamed .pptx. No conversion software is required to run the tests.

@@ -9,6 +9,7 @@ const content = require("./content");
 const fileAccess = require("./file-access").createFileAccess();
 let win, store, localAI;
 let quitting = false;
+let closeApproved = false;
 const indexURL = pathToFileURL(path.join(__dirname, "index.html")).href;
 if (process.env.ROBOT_RALLY_USER_DATA)
   app.setPath("userData", process.env.ROBOT_RALLY_USER_DATA);
@@ -60,6 +61,7 @@ function validLevels(levels, decks) {
   if (!result.valid) throw Error(result.errors.join("\n"));
 }
 function createWindow() {
+  closeApproved = false;
   win = new BrowserWindow({
     width: 1280,
     height: 900,
@@ -74,6 +76,12 @@ function createWindow() {
       webSecurity: true,
     },
   });
+  win.on("close", event => {
+    if (closeApproved || win.webContents.isLoading()) return;
+    event.preventDefault();
+    win.webContents.send("save-before-close");
+  });
+  win.webContents.on("render-process-gone", () => { closeApproved = true; });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event, url) => {
     if (url !== indexURL) event.preventDefault();
@@ -98,7 +106,7 @@ app.whenReady().then(() => {
   });
   handle("check-update", () => updater.check());
   handle("download-update", () => updater.download());
-  handle("finish-close", () => { setImmediate(() => quitting ? app.quit() : win?.close()); return true; });
+  handle("finish-close", () => { closeApproved = true; setImmediate(() => quitting ? app.quit() : win?.close()); return true; });
   handle("load-state", () => store.load());
   handle("save-state", (state) => store.save(validateState(state)));
   let importing = false;
