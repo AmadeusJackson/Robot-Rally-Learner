@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld(
   Object.freeze({
     checkUpdate: () => ipcRenderer.invoke("check-update"),
     downloadUpdate: () => ipcRenderer.invoke("download-update"),
+    finishClose: () => ipcRenderer.invoke("finish-close"),
     loadState: () => ipcRenderer.invoke("load-state"),
     saveState: (state) => ipcRenderer.invoke("save-state", state),
     selectPresentations: () => ipcRenderer.invoke("select-presentations"),

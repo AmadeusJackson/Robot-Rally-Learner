@@ -96,7 +96,7 @@ function validateState(state) {
   state.settings = settingsCheck(state.settings);
   if (!Array.isArray(state.levels)) throw Error("Invalid saved levels.");
   if (state.levels.length) {
-    const check = validateLevels(state.levels, state.decks);
+    const check = validateLevels(state.levels, state.games?.find(g => g.id === state.activeGameId)?.decks || state.decks);
     if (!check.valid) throw Error(check.errors.join("\n"));
   }
   for (const r of state.results)
@@ -149,6 +149,16 @@ function validateState(state) {
       s.collected.some((id) => !correct.includes(id))
     )
       throw Error("Invalid saved answer progress.");
+  }
+  if (state.games !== undefined) {
+    if (!Array.isArray(state.games) || state.games.length > 10000) throw Error("Invalid saved game library.");
+    const ids = new Set();
+    for (const g of state.games) {
+      if (!record(g) || typeof g.id !== "string" || !g.id || ids.has(g.id) || typeof g.title !== "string" || typeof g.approved !== "boolean" || typeof g.completed !== "boolean") throw Error("Invalid saved game.");
+      ids.add(g.id);
+      validateState({version: 1, decks: g.decks, levels: g.levels, settings: g.settings, session: g.session, results: []});
+    }
+    if (state.activeGameId != null && !ids.has(state.activeGameId)) throw Error("Missing active saved game.");
   }
   return state;
 }

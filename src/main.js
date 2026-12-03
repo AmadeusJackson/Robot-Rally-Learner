@@ -8,6 +8,7 @@ const { createStore } = require("./persistence");
 const content = require("./content");
 const fileAccess = require("./file-access").createFileAccess();
 let win, store, localAI;
+let quitting = false;
 const indexURL = pathToFileURL(path.join(__dirname, "index.html")).href;
 if (process.env.ROBOT_RALLY_USER_DATA)
   app.setPath("userData", process.env.ROBOT_RALLY_USER_DATA);
@@ -97,6 +98,7 @@ app.whenReady().then(() => {
   });
   handle("check-update", () => updater.check());
   handle("download-update", () => updater.download());
+  handle("finish-close", () => { setImmediate(() => quitting ? app.quit() : win?.close()); return true; });
   handle("load-state", () => store.load());
   handle("save-state", (state) => store.save(validateState(state)));
   let importing = false;
@@ -198,4 +200,4 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => localAI?.dispose());
+app.on("before-quit", () => { quitting = true; localAI?.dispose(); });

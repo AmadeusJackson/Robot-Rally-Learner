@@ -15,7 +15,7 @@ Install the matching macOS DMG by dragging the app to Applications. See [BUILD_M
 5. Preview every challenge, its correct answers, and source quotation. Edit the JSON if necessary, validate it, and approve it before playing.
 6. Drive with WASD, arrow keys, a connected standard-mapped Xbox controller, or the on-screen controls. Collect the requested answers and review explanations and mistakes.
 
-Settings, imported content, levels, results, and the resumable session are stored locally in the Electron user-data directory. Keep a separate copy of your original presentations. Imports are limited to 80 MB per file, and the saved library is limited to 60 MB including embedded images. A corrupt saved state produces an error and is preserved rather than overwritten.
+Settings, imported content, saved games, completed attempts, and per-game checkpoints are stored locally in the Electron user-data directory. Keep a separate copy of your original presentations. Imports are limited to 80 MB per file, and the saved library is limited to 60 MB including embedded images. A corrupt saved state produces an error and is preserved rather than overwritten.
 
 ## Content and accuracy
 
@@ -92,7 +92,7 @@ The window can shrink to 480 × 480. Navigation moves above the page in narrow w
 
 Choose **Add presentations**, select one or more PowerPoint files in the macOS chooser, then choose **Open**. You can import again later to add to the library. Cancel leaves the library unchanged.
 
-Open **Build a game** and choose **Generate questions** after adding presentations. All generation modes shuffle eligible content within each presentation and take turns across presentations, so a larger deck does not crowd out smaller decks. Title and agenda slides remain excluded. Choose at least as many total questions as presentations to allow coverage of each. Sources with no usable questions may be omitted; the draft status lists presentations not represented. Existing saved missions keep their questions until you generate a new draft.
+Open **Build a game** and choose **Generate questions** after adding presentations. All generation modes shuffle eligible content within each presentation and take turns across presentations, so a larger deck does not crowd out smaller decks. Title and agenda slides remain excluded. Choose at least as many total questions as presentations to allow coverage of each. Sources with no usable questions may be omitted; the draft status lists presentations not represented. Each generated draft is saved independently; generating new questions does not replace earlier games.
 
 The multi-presentation end-to-end test imports two real PPTX files together, adds a third, verifies mixed sources within levels, and reloads the saved workspace. Apple source mixing is covered with a simulated model provider.
 
@@ -111,3 +111,14 @@ Model: https://huggingface.co/mlx-community/Qwen3.5-9B-4bit (Apache-2.0). Runtim
 In Settings, choose **Check GitHub for updates**. When a newer stable release is available, **Download and open installer** downloads the installer for the app’s operating system and architecture and verifies its size and SHA-256 digest against the GitHub release asset. Finish your game, quit the app, and copy the new app into Applications from the opened disk image. Future launches should use that copy. Saved presentations and local AI models live in Application Support. Checks run only when requested and require internet access.
 
 To distribute an update, bump the package version and lockfile, merge the release commit, then push a matching stable tag such as `v1.4.2`. The Windows and macOS builds must succeed before the tag workflow publishes the Windows x64 installer and both DMGs as a GitHub Release. Branch builds produce Actions artifacts for testing.
+
+
+## Saved study games and missed-question practice
+
+Every successfully generated question set appears in **Saved games & results**, including drafts awaiting review. Review and approve a draft before playing. Each game keeps its own questions, settings, source text, and progress. Removing an imported presentation does not remove saved games.
+
+Choose **Resume game** to continue from that game's checkpoint, or **Start over** to reset the current attempt. Starting over asks for confirmation when progress exists and keeps completed results. Answers save immediately; movement and the remaining timer checkpoint every three seconds, and normal window close waits for the current checkpoint. An abrupt process or system failure resumes from the last successful disk write.
+
+After finishing, choose **Retry missed questions** on that attempt. Each question with a wrong pickup, incorrect sequence pickup, or expired timer appears once. Retry rounds are saved separately and preserve the original results. Older results without question identifiers cannot reconstruct a retry round; their mistake review remains available. Existing active questions and their checkpoint migrate into the saved-game library on first launch.
+
+Saved source snapshots omit embedded slide images to avoid duplicating them for every game. The existing 60 MB workspace limit still applies; save failures are reported in the app.

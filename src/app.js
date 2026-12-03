@@ -1,7 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id),
   api = window.desktopAPI,
-  G = window.GameCore;
+  G = window.GameCore,
+  Saved = window.SavedGames;
 const defaults = {
   levelCount: 3,
   questionsPerLevel: 2,
@@ -53,7 +54,7 @@ function persist() {
   saving = saving
     .catch(() => {})
     .then(() => api.saveState(snapshot))
-    .catch((e) => report("Could not save your workspace: " + e.message));
+    .catch((e) => { report("Could not save your workspace: " + e.message); return false; });
   return saving;
 }
 function show(name) {
@@ -186,12 +187,13 @@ function renderLibrary() {
     remove.onclick = async () => {
       if (
         !(await controllerUI.confirm(
-          "Remove this presentation? Missions and saved runs that depend on it will be cleared.",
+          "Remove this presentation from the library? Saved games keep their own source material and remain available.",
         ))
       )
         return;
       state.decks = state.decks.filter((d) => d.id !== deck.id);
       state.levels = [];
+      state.activeGameId = null;
       state.session = null;
       game = null;
       $("review").hidden = true;
@@ -321,8 +323,9 @@ $("generate").onclick = async () => {
     state.levels = await ($("mode").value === "local" ? api.generateLocal(payload) : $("mode").value === "apple"
       ? api.generateApple(payload)
       : api.generateOffline(payload));
-    state.session = null;
-    await persist();
+    Saved.create(state);
+    game = null;
+    if (!(await persist())) throw Error("The game could not be saved. Keep the app open and resolve the storage error before continuing.");
     renderReview();
     const actualCount = state.levels.reduce((n, level) => n + level.questions.length, 0);
     const requestedCount = state.settings.levelCount * state.settings.questionsPerLevel;
@@ -343,6 +346,7 @@ $("generate").onclick = async () => {
     busy = false;
     $("finish-local").hidden = true; $("finish-local").disabled = false;
     $("generate").disabled = false;
+    if (page === "results") renderResults();
   }
 };
 function openAuthor() {
@@ -395,7 +399,7 @@ function openAuthor() {
 }
 $("open-review").onclick = openAuthor;
 function sourceText(q) {
-  const deck = state.decks.find((d) => d.id === q.source?.deckId);
+  const deck = (Saved.active(state)?.decks || state.decks).find((d) => d.id === q.source?.deckId);
   return (
     (deck?.name || "Unknown presentation") + " · slide " + q.source?.slideNumber
   );
@@ -431,11 +435,15 @@ function renderReview() {
 }
 async function applyEdits() {
   const levels = JSON.parse($("level-editor").value),
-    result = await api.validateLevels({ levels, decks: state.decks });
+    result = await api.validateLevels({ levels, decks: Saved.active(state)?.decks || state.decks });
   if (!result.valid)
     throw Error((result.errors || ["Validation failed"]).join("\n"));
+  const changed = JSON.stringify(state.levels) !== JSON.stringify(levels);
   state.levels = levels;
-  state.session = null;
+  if (changed || !Saved.active(state)) {
+    const sources = Saved.active(state)?.decks || state.decks;
+    Saved.create(state, {decks: sources});
+  }
   await persist();
   return levels;
 }
@@ -456,6 +464,8 @@ $("play").onclick = async () => {
     if (!$("approved").checked)
       throw Error("Review the questions and check the approval box first.");
     await applyEdits();
+    Saved.active(state).approved = true;
+    Saved.active(state).settings = JSON.parse(JSON.stringify(state.settings));
     startGame();
   } catch (e) {
     report(e.message);
@@ -472,6 +482,7 @@ function shuffle(array) {
   return array;
 }
 function startGame(session) {
+  if (!Saved.active(state)) Saved.create(state, {approved: true});
   game = session
     ? JSON.parse(JSON.stringify(session))
     : {
@@ -514,8 +525,8 @@ function setupQuestion(resume = false) {
     item.x = 170 + (i % 3) * 330;
     item.y = 95 + Math.floor(i / 3) * 135;
   });
-  bot.x = 500;
-  bot.y = 550;
+  bot.x = resume && Number.isFinite(game.position?.x) ? Math.max(18, Math.min(982, game.position.x)) : 500;
+  bot.y = resume && Number.isFinite(game.position?.y) ? Math.max(18, Math.min(582, game.position.y)) : 550;
   keys.clear();
   $("overlay").hidden = true;
   playing = true;
@@ -554,7 +565,8 @@ function updateScore() {
 }
 function saveSession() {
   if (!game) return;
-  state.session = JSON.parse(JSON.stringify(game));
+  game.position = {x: bot.x, y: bot.y};
+  Saved.checkpoint(state, game);
   persist();
 }
 function modal(title, message, action, label = "Continue") {
@@ -597,6 +609,7 @@ function pickup(item, t) {
   } else {
     game.incorrect++;
     game.mistakes.push({
+      levelIndex: game.levelIndex, questionIndex: game.questionIndex,
       prompt: q.prompt,
       picked: item.text,
       reason: isAnswer
@@ -653,6 +666,10 @@ function nextQuestion() {
   setupQuestion();
 }
 function timeoutQuestion() {
+  if (!game.mistakes.some(m => m.timeout && m.levelIndex === game.levelIndex && m.questionIndex === game.questionIndex)) {
+    const q = current();
+    game.mistakes.push({levelIndex: game.levelIndex, questionIndex: game.questionIndex, timeout: true, prompt: q.prompt, picked: "Time expired", reason: q.explanation, source: sourceText(q), quote: q.source.quote});
+  }
   modal(
     "Time is up",
     "Review the source and retry this question. Your score is unchanged.",
@@ -665,7 +682,8 @@ function timeoutQuestion() {
 }
 function finishRun() {
   state.results.unshift({
-    id: Date.now().toString(),
+    gameId: state.activeGameId,
+    id: crypto.randomUUID(),
     date: new Date().toISOString(),
     score: game.score,
     correct: game.correct,
@@ -674,7 +692,8 @@ function finishRun() {
     levels: state.levels.length,
   });
   state.results = state.results.slice(0, 100);
-  state.session = null;
+  Saved.checkpoint(state, null);
+  Saved.active(state).completed = true;
   game = null;
   playing = false;
   persist();
@@ -720,7 +739,37 @@ $("restart").onclick = () => {
   game.mistakes = game.mistakes.slice(0, start.mistakeCount);
   setupQuestion();
 };
+function openSavedGame(id, resume = false) {
+  playing = false;
+  game = null;
+  const entry = Saved.activate(state, id);
+  syncSettings();
+  if (!entry.approved) { show("configure"); renderReview(); return; }
+  startGame(resume ? entry.session : null);
+}
+function renderSavedGames() {
+  const out = $("saved-games-list");
+  out.replaceChildren();
+  for (const entry of state.games || []) {
+    const card = node("article", undefined, "result");
+    card.append(node("h3", entry.title), node("p", `${new Date(entry.createdAt).toLocaleString()} · ${entry.levels.reduce((n,l) => n+l.questions.length,0)} questions · ${entry.session ? "In progress" : entry.completed ? "Completed" : entry.approved ? "Ready" : "Needs review"}`));
+    if (entry.session) {
+      const resume = node("button", "Resume game");
+      resume.onclick = () => openSavedGame(entry.id, true);
+      card.append(resume);
+    }
+    const restart = node("button", entry.approved ? (entry.session || entry.completed ? "Start over" : "Start game") : "Review questions");
+    restart.onclick = async () => {
+      if (entry.session && !(await controllerUI.confirm("Start this game over? Its current progress will reset. Completed results will stay saved."))) return;
+      openSavedGame(entry.id);
+    };
+    card.append(restart);
+    out.append(card);
+  }
+  if (!state.games?.length) out.append(node("p", "Generated games will be saved here automatically.", "empty"));
+}
 function renderResults() {
+  renderSavedGames();
   const out = $("results-list");
   out.replaceChildren();
   if (!state.results.length) {
@@ -748,6 +797,23 @@ function renderResults() {
           "% pickup accuracy",
       ),
     );
+    const savedGame = state.games?.find(g => g.id === result.gameId);
+    const retry = savedGame && Saved.retryLevels(savedGame, result.mistakes);
+    if (retry?.length) {
+      const button = node("button", `Retry missed questions (${retry.reduce((n,l) => n+l.questions.length,0)})`);
+      button.onclick = async () => {
+        state.levels = retry;
+        state.settings = {...savedGame.settings};
+        const entry = Saved.create(state, {decks: savedGame.decks, approved: true, title: "Missed questions · " + savedGame.title, parentId: savedGame.id});
+        state.activeGameId = entry.id;
+        state.session = null;
+        game = null;
+        await persist();
+        syncSettings();
+        startGame();
+      };
+      card.append(button);
+    }
     if (!result.mistakes.length)
       card.append(node("p", "No incorrect pickups. Nice work."));
     else {
@@ -1017,6 +1083,8 @@ function validSession(s) {
         "Older slide-location missions were removed. Your presentations, results, and settings are preserved. Generate new content-focused missions in the mission builder.",
       );
     }
+    Saved.migrate(state);
+    await persist();
     syncSettings();
     await checkAppleAI(true);
     renderHome();
@@ -1064,3 +1132,18 @@ const layoutObserver = new ResizeObserver(fitWindow);
  $("controller-legend")].filter(Boolean).forEach(el => layoutObserver.observe(el));
 window.addEventListener("resize", fitWindow);
 fitWindow();
+
+// Finish the current checkpoint before a normal window close or app quit.
+let closeAfterSave = false;
+window.addEventListener("beforeunload", event => {
+  if (closeAfterSave) return;
+  event.preventDefault();
+  event.returnValue = false;
+  playing = false;
+  saveSession();
+  saving.then(result => {
+    if (result === false) return;
+    closeAfterSave = true;
+    api.finishClose();
+  });
+});
