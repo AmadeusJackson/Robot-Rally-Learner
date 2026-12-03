@@ -18,7 +18,7 @@
         <button data-page="home" class="active">Overview</button
         ><button data-page="library">Presentations</button
         ><button data-page="configure">Build a game</button
-        ><button data-page="results">Results</button
+        ><button data-page="results">Saved games & results</button
         ><button data-page="settings">Settings</button>
       </nav>
       <div class="local">Saved on this Mac</div>
@@ -271,11 +271,12 @@
         <p>
           Review missed answers and revisit their evidence before your next run.
         </p>
-        <div id="results-list"></div>
+        <h2>Saved games</h2><div id="saved-games-list"></div><h2>Completed attempts</h2><div id="results-list"></div>
       </section>
     </main>
     <script src="game-core.js"></script>
     <script src="controller-ui.js"></script>
+    <script src="saved-games.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -54,6 +54,7 @@ test(
       await page.locator('[data-setting="questionsPerLevel"]').fill("1");
       await page.locator('[data-setting="distractors"]').fill("1");
       await page.locator("#mode").selectOption("offline");
+      await page.locator("#mode").selectOption("offline");
       await page.locator("#generate").click();
       await page.locator("#review").waitFor({ state: "visible" });
       await page.locator("#approved").check();
@@ -87,6 +88,14 @@ test(
       await page.waitForFunction(async () =>
         Boolean((await window.desktopAPI.loadState()).session),
       );
+      // An unfinished game survives generating a separate draft.
+      await page.locator('[data-page="configure"]').click();
+      await page.locator('#generate').click();
+      await page.waitForFunction(async () => (await window.desktopAPI.loadState()).games.length === 2);
+      await page.locator('[data-page="results"]').click();
+      await page.locator('#saved-games-list').getByRole('button', {name:'Resume game', exact:true}).click();
+      await page.waitForFunction(() => game.levelIndex === 1 && game.score === 50);
+      await page.locator('#exit').click();
       const availability = await page.evaluate(() =>
         window.desktopAPI.checkAppleAI(),
       );
@@ -125,6 +134,38 @@ test(
       assert.equal(final.results[0].score, 160);
       assert.equal(final.results[0].mistakes.length, 1);
       assert.equal(final.session, null);
+      // Generate another game without losing the original questions or result.
+      const originalId = final.results[0].gameId;
+      await page.locator('[data-page="configure"]').click();
+      await page.locator("#mode").selectOption("offline");
+      await page.locator("#generate").click();
+      await page.waitForFunction(async () => (await window.desktopAPI.loadState()).games.length === 3);
+      await page.locator('[data-page="results"]').click();
+      await page.waitForFunction(() => !busy);
+      await page.locator('[data-page="home"]').click();
+      await page.locator('[data-page="results"]').click();
+      assert.equal(await page.locator('#saved-games-list article').count(), 3, JSON.stringify(await page.evaluate(() => ({games:state.games.length,status:document.querySelector('#status').textContent}))));
+      await page.getByRole('button', {name: 'Retry missed questions (1)', exact: true}).click();
+      await page.waitForFunction(() => page === 'game' && state.levels.flatMap(l => l.questions).length === 1);
+      assert.equal(await page.evaluate(() => current().prompt), final.results[0].mistakes[0].prompt);
+      await page.evaluate(() => { const right = items.find(i => current().correctIds.includes(i.id)); pickup(right, performance.now()); });
+      await page.locator('#continue').click();
+      await page.waitForFunction(async () => (await window.desktopAPI.loadState()).results.length === 2);
+      const retried = await page.evaluate(() => window.desktopAPI.loadState());
+      assert.equal(retried.results[1].gameId, originalId);
+      assert.equal(retried.results[1].mistakes.length, 1);
+      assert.equal(retried.results[0].mistakes.length, 0);
+      assert.equal(retried.games.length, 4);
+      // Restart an existing completed game without generating questions again.
+      await page.locator('#saved-games-list article').last().getByRole('button', {name: 'Start over', exact: true}).click();
+      await page.waitForFunction(() => game && game.score === 0 && game.levelIndex === 0);
+      assert.equal(await page.evaluate(() => state.activeGameId), originalId);
+      // Archived source evidence remains valid even if the imported library is removed.
+      await page.evaluate(() => { state.decks = []; return persist(); });
+      const independent = await page.evaluate(() => window.desktopAPI.loadState());
+      assert.equal(independent.decks.length, 0);
+      assert.ok(independent.games.find(g => g.id === originalId).decks.length);
+      assert.equal(independent.session.levelIndex, 0);
       assert.deepEqual(errors, []);
     } finally {
       if (app) await app.close();
