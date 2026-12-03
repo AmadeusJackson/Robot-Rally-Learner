@@ -4,11 +4,11 @@ A local-first macOS and Windows desktop learning game built with Electron. Impor
 
 ## Getting started
 
-Download the installer for your computer from [GitHub Releases](https://github.com/AmadeusJackson/Robot-Rally-Learner/releases/latest). On Windows x64, run the EXE and import a .pptx for offline practice. Apple Intelligence and the optional MLX model require a supported Mac.
+Download the installer for your computer from [GitHub Releases](https://github.com/AmadeusJackson/Robot-Rally-Learner/releases/latest). On Windows x64, run the EXE and import a .pptx or .ppt for offline practice. Apple Intelligence and the optional MLX model require a supported Mac.
 
 Install the matching macOS DMG by dragging the app to Applications. See [BUILD_MAC.md](BUILD_MAC.md) for installer builds, GitHub Actions, signing, and unsigned-app limitations.
 
-1. Import a `.pptx` presentation into the library.
+1. Import a `.pptx` or `.ppt` presentation into the library.
 2. Inspect the extracted slides, notes, tables, and embedded images.
 3. Configure level count, questions, difficulty, scoring, time limits, hints, speed, and controller dead zone.
 4. Generate source-grounded questions with Local study AI, Apple Intelligence, or offline practice.
@@ -31,7 +31,7 @@ Existing saved questions are preserved. Select **Local study AI** and Medium or 
 
 Challenge data supports concept identification, application and prediction, ordered assembly, cause-and-effect chains, matching, identifying incorrect statements, and troubleshooting. These modes share the answer-collection mechanic. Model or manually authored content determines the educational quality and conceptual difficulty. Difficulty is guidance for AI generation; deterministic mode remains limited recall.
 
-PowerPoint text, speaker notes, tables, and supported embedded raster images are extracted locally. Images are available for human review; automatic OCR or visual reasoning over image-only slides is not provided. Legacy `.ppt` requires a separately installed LibreOffice application at `/Applications/LibreOffice.app` to convert it locally. If conversion is unavailable, save the presentation as `.pptx` in PowerPoint or LibreOffice first. LibreOffice is not bundled in the DMG.
+PowerPoint text, speaker notes, tables, and supported embedded raster images are extracted locally. Images are available for human review; automatic OCR or visual reasoning over image-only slides is not provided. Legacy PowerPoint 97–2003 `.ppt` files are read directly by the bundled `@christophervr/ole2` parser, with slide order, slide text, and available speaker notes preserved. Neither PowerPoint nor LibreOffice is required, and files stay on the computer. Legacy embedded images, table structure, animations, and diagram interpretation are not imported; use `.pptx` for supported image and table review. Password-protected, malformed, or unsupported files display an import error rather than becoming empty games.
 
 ## Development
 
@@ -61,7 +61,7 @@ Architecture:
 
 ## Release verification
 
-Before public distribution, test a signed and notarized installer on clean Intel and Apple Silicon Macs, a physical Xbox controller, real-world `.ppt` conversion, and Apple Intelligence generation on representative teaching materials. Run the repository's GitHub Actions workflow and inspect both installer artifacts. Local packaging success does not prove a remote CI run has succeeded.
+Before public distribution, test a signed and notarized installer on clean Intel and Apple Silicon Macs, a physical Xbox controller, additional real-world `.ppt` imports, and Apple Intelligence generation on representative teaching materials. Run the repository's GitHub Actions workflow and inspect both installer artifacts. Local packaging success does not prove a remote CI run has succeeded.
 
 Existing slide-location missions are cleared during upgrade so they cannot be resumed. Imported presentations, settings, and result history are preserved. Source hints cite the slide without revealing its answer; choose Reveal source evidence to view the quotation.
 

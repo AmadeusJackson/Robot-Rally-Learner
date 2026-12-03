@@ -1133,17 +1133,10 @@ const layoutObserver = new ResizeObserver(fitWindow);
 window.addEventListener("resize", fitWindow);
 fitWindow();
 
-// Finish the current checkpoint before a normal window close or app quit.
-let closeAfterSave = false;
-window.addEventListener("beforeunload", event => {
-  if (closeAfterSave) return;
-  event.preventDefault();
-  event.returnValue = false;
+// Save while the renderer is still active; reloads do not masquerade as quits.
+api.onBeforeClose(async () => {
   playing = false;
   saveSession();
-  saving.then(result => {
-    if (result === false) return;
-    closeAfterSave = true;
-    api.finishClose();
-  });
+  const result = await saving;
+  if (result !== false) await api.finishClose();
 });

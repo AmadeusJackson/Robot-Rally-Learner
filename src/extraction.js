@@ -1,13 +1,8 @@
 "use strict";
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const os = require("node:os");
-const { execFile } = require("node:child_process");
-const { promisify } = require("node:util");
-const { pathToFileURL } = require("node:url");
 const AdmZip = require("adm-zip");
 const { XMLParser, XMLValidator } = require("fast-xml-parser");
-const run = promisify(execFile);
 const MAX_FILE = 80 * 1024 * 1024;
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -201,50 +196,31 @@ async function readPresentation(file) {
   const ext = path.extname(file).toLowerCase();
   if (ext === ".pptx") return parsePptx(await fs.readFile(file));
   if (ext !== ".ppt") throw Error("Choose a .pptx or .ppt presentation.");
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "robot-rally-"));
+  return parseLegacyPpt(await fs.readFile(file));
+}
+async function parseLegacyPpt(input) {
+  if (input.length > MAX_FILE) throw Error("Presentation exceeds the 80 MB import limit.");
+  if (!input.subarray(0, 8).equals(Buffer.from("d0cf11e0a1b11ae1", "hex")))
+    throw Error("This .ppt is not a PowerPoint 97–2003 presentation. Open it in PowerPoint and save it as .pptx.");
   try {
-    const candidates =
-      process.platform === "darwin"
-        ? [
-            "/Applications/LibreOffice.app/Contents/MacOS/soffice",
-            "soffice",
-            "libreoffice",
-          ]
-        : ["soffice", "libreoffice"];
-    let converted = false;
-    for (const cmd of candidates) {
-      try {
-        await run(
-          cmd,
-          [
-            `-env:UserInstallation=${pathToFileURL(path.join(temp, "profile")).href}`,
-            "--headless",
-            "--convert-to",
-            "pptx",
-            "--outdir",
-            temp,
-            file,
-          ],
-          { timeout: 90000, maxBuffer: 1024 * 1024 },
-        );
-        converted = true;
-        break;
-      } catch (e) {
-        if (e.code !== "ENOENT") throw e;
-      }
-    }
-    if (!converted) throw Error("LibreOffice was not found.");
-    const files = await fs.readdir(temp);
-    const result = files.find((f) => f.endsWith(".pptx"));
-    if (!result) throw Error("Conversion did not produce a PPTX.");
-    return parsePptx(await fs.readFile(path.join(temp, result)));
-  } catch (e) {
-    throw Error(
-      "Legacy .ppt import requires LibreOffice installed locally. Install LibreOffice in Applications or save this deck as .pptx. " +
-        e.message,
-    );
-  } finally {
-    await fs.rm(temp, { recursive: true, force: true });
+    const { parsePpt } = await import("@christophervr/ole2");
+    const document = parsePpt(input);
+    if (!document.slides.length) throw Error("No readable slides were found.");
+    if (document.slides.length > 500) throw Error("Import up to 500 slides per presentation.");
+    let totalText = 0;
+    const slides = document.slides.map((slide, index) => {
+      const lines = slide.texts.flatMap(atom => atom.text.replace(/\u0000/g, "").split(/[\r\n\v]+/)).map(line => line.trim()).filter(Boolean);
+      const notes = (slide.notes?.texts || []).map(atom => atom.text.replace(/\r/g, "\n")).join("\n");
+      const text = lines.join("\n");
+      totalText += text.length + notes.length;
+      if (text.length > 1000000 || notes.length > 1000000 || lines.length > 10000 || totalText > 20 * 1024 * 1024)
+        throw Error("Presentation text exceeds the extraction limit.");
+      if (slide.notesStatus === "unsupported") throw Error(`Speaker notes on slide ${index + 1} could not be read.`);
+      return {number: index + 1, isTitleSlide: index === 0, title: "", lines, text, notes, tables: [], images: []};
+    });
+    return slides;
+  } catch (error) {
+    throw Error("Could not read this legacy .ppt presentation. It may be password-protected, damaged, or use unsupported content. Save an unlocked copy as .pptx in PowerPoint and try again. " + error.message);
   }
 }
-module.exports = { parsePptx, readPresentation };
+module.exports = { parsePptx, parseLegacyPpt, readPresentation };
